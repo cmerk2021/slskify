@@ -46,29 +46,27 @@ func main() {
 func newRootCmd() *cobra.Command {
 	g := &globalFlags{}
 	root := &cobra.Command{
-		Use:   "slskify [spotify-url]",
+		Use:   "slskify [spotify-url | search query]",
 		Short: "Download Spotify playlists/albums/tracks from Soulseek via slskd",
 		Long: `slskify resolves a Spotify playlist, album or track, searches your slskd
 instance for each track, auto-downloads confident matches and collects the
 rest in a review queue.
 
-Run without arguments to pick a past run or paste a URL.`,
+Pass a Spotify link, or any other text to search Spotify for songs, albums,
+artists and playlists (e.g. slskify daft punk discovery). Run without
+arguments to pick a past run, search, or paste a URL.`,
 		Version:       fmt.Sprintf("%s (commit %s, built %s)", version, commit, date),
-		Args:          cobra.MaximumNArgs(1),
+		Args:          cobra.ArbitraryArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			url := ""
-			if len(args) == 1 {
-				url = args[0]
-			}
-			return runTUI(cmd.Context(), g, tui.Options{URL: url})
+			return runTUI(cmd.Context(), g, tui.Options{URL: strings.Join(args, " ")})
 		},
 	}
 	pf := root.PersistentFlags()
 	pf.StringVar(&g.configPath, "config", "", "config file (default: <user config dir>/slskify/config.toml)")
 	pf.StringVar(&g.dbPath, "db", "", "state database (default: <user data dir>/slskify/state.db)")
-	pf.StringVarP(&g.o.Quality, "quality", "q", "", "quality preset (e.g. lossless-first, lossless-only, mp3-best, any-best)")
+	pf.StringVarP(&g.o.Quality, "quality", "q", "", "quality preset (e.g. lossless-first, lossless-only, mp3-best, any-best, balanced)")
 	pf.StringVarP(&g.o.Speed, "speed", "s", "", "speed preset (slow, medium, fast)")
 	pf.StringVar(&g.o.SlskdURL, "slskd-url", "", "slskd base URL (env SLSKD_URL)")
 	pf.StringVar(&g.o.SlskdAPIKey, "slskd-api-key", "", "slskd API key (env SLSKD_API_KEY)")

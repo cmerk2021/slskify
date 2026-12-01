@@ -26,8 +26,8 @@ type pickerModel struct {
 
 func newPickerModel() *pickerModel {
 	ti := textinput.New()
-	ti.Placeholder = "paste a Spotify playlist / album / track URL"
-	ti.Prompt = "URL › "
+	ti.Placeholder = "search songs / albums / artists, or paste a Spotify URL"
+	ti.Prompt = "› "
 	ti.CharLimit = 1024
 	return &pickerModel{input: ti}
 }
@@ -65,14 +65,16 @@ func (m *Model) updatePicker(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "ctrl+s":
 			return m, m.openSetup()
 		case "enter":
-			if url := strings.TrimSpace(p.input.Value()); url != "" {
-				if _, _, err := spotify.ParseURL(url); err != nil {
-					m.fail(err)
-					return m, nil
+			if in := strings.TrimSpace(p.input.Value()); in != "" {
+				if spotify.LooksLikeLink(in) {
+					if _, _, err := spotify.ParseURL(in); err != nil {
+						m.fail(err)
+						return m, nil
+					}
 				}
 				p.input.SetValue("")
-				m.screen = scrLoading
-				return m, m.resolve(url)
+				m.searchRes = nil
+				return m, m.submitInput(in)
 			}
 			if len(p.runs) > 0 {
 				rs := p.runs[p.cursor]
@@ -94,9 +96,9 @@ func (p *pickerModel) view(w, h int) (string, string) {
 	case !p.loaded:
 		lines = append(lines, stDim.Render("loading past runs…"))
 	case len(p.runs) == 0:
-		lines = append(lines, stDim.Render("No past runs. Paste a URL and press enter."))
+		lines = append(lines, stDim.Render("No past runs. Type a search or paste a URL and press enter."))
 	default:
-		lines = append(lines, stBold.Render("Past runs")+stDim.Render("  (enter with an empty URL resumes the highlighted run)"))
+		lines = append(lines, stBold.Render("Past runs")+stDim.Render("  (enter with an empty input resumes the highlighted run)"))
 		listH := h - len(lines)
 		var start, end int
 		p.offset, start, end = window(p.cursor, p.offset, len(p.runs), listH)
@@ -119,7 +121,7 @@ func (p *pickerModel) view(w, h int) (string, string) {
 			lines = append(lines, line)
 		}
 	}
-	return fitLines(lines, w, h), helpLine("enter", "load URL / resume run", "↑↓", "select run", "ctrl+s", "setup", "esc", "clear/quit")
+	return fitLines(lines, w, h), helpLine("enter", "search / load URL / resume run", "↑↓", "select run", "ctrl+s", "setup", "esc", "clear/quit")
 }
 
 // ---- pre-run ----
@@ -312,6 +314,10 @@ func (m *Model) updatePrerun(msg tea.Msg) (tea.Model, tea.Cmd) {
 			*cur = (*cur + 1) % n
 		}
 	case "esc":
+		if m.searchRes != nil && p.resume == nil {
+			m.screen = scrSearch
+			return m, nil
+		}
 		m.screen = scrPicker
 		return m, tea.Batch(m.picker.input.Focus(), m.loadRuns())
 	case "q":

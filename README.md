@@ -77,7 +77,7 @@ directory and the path template. See
 ## Usage
 
 ```
-slskify [url]                  TUI. No URL: pick a past run to resume or paste a new link
+slskify [url | query]          TUI. No argument: pick a past run, search, or paste a new link
 slskify setup                  credentials screen only
 slskify dry-run <url>          resolve, search, print ranked candidates; never downloads
 slskify config-path            print config and database locations
@@ -86,6 +86,13 @@ slskify config-path            print config and database locations
 Accepted links: Spotify track, album and playlist URLs or URIs
 (`https://open.spotify.com/playlist/…`, `spotify:album:…`, and `intl-xx` URLs).
 Artist links are rejected in v1.
+
+Anything that isn't a link is treated as a **Spotify search** (e.g.
+`slskify daft punk one more time`, or type it in the run picker). Results
+are grouped into songs, albums, artists and playlists; pick one to load it
+just as if you'd pasted its link. Picking an artist lists their albums and
+top songs. Spotify stays the source of truth for matching, organizing and
+tagging, exactly as with links.
 
 | Flag | Meaning |
 |---|---|
@@ -123,7 +130,8 @@ on, the output mode and playlist file) → main view.
 |---|---|
 | everywhere | `ctrl+c` quit (state is saved; in-flight work is stopped cleanly) |
 | setup | `tab`/`↑↓` field, `space` toggle organizing, `enter` next field / test & save on the last, `ctrl+t` test & save, `esc` cancel |
-| run picker | type/paste URL, `enter` load (empty URL = resume highlighted run), `↑↓`, `ctrl+s` setup |
+| run picker | type a search or paste a URL, `enter` search/load (empty input = resume highlighted run), `↑↓`, `ctrl+s` setup |
+| search results | `↑↓` select, `tab` next group, `enter` load (artist: show their releases), `esc` back |
 | pre-run | `tab` switch section, `↑↓` choose, `space` toggle the playlist file, `enter` start, `n` new / `e` edit / `c` copy / `d` delete (twice) quality profile, `esc` back |
 | quality profile editor | `tab` next field, in the rank list: `a` add, `enter` edit, `d` delete, `shift+↑↓` or `[` `]` move, `1`–`9` quick-add a common rule; `ctrl+s` save, `esc` cancel |
 | main | `←→`/`tab` tabs, `↑↓ pgup pgdn g G`, `enter` detail, `r` review, `s` skip, `p` pause/resume, `ctrl+s` setup, `q` quit |
@@ -226,6 +234,7 @@ explicit and tested:
 | `lossless-only` | lossless only |
 | `mp3-best` | MP3 only: 320 CBR > V0 > 256 > ≥ 192 |
 | `any-best` | lossless > lossy by bitrate (≥ 128) |
+| `balanced` | transparent lossy (MP3 V0 > MP3 320 > AAC ≥ 256 > Opus ≥ 128 > Vorbis ≥ 192) > lossless > other lossy (≥ 128) |
 
 VBR V0 (≈245 kbps average) ranks below 320 CBR.
 

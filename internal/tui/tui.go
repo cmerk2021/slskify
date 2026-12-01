@@ -20,7 +20,8 @@ import (
 
 // Options configure the TUI entry point.
 type Options struct {
-	// URL, when set, skips the run picker and resolves it immediately.
+	// URL, when set, skips the run picker and resolves it immediately. A
+	// value that isn't a Spotify link is used as a search query instead.
 	URL string
 	// Setup opens the setup screen even when credentials are present.
 	Setup bool
@@ -37,6 +38,7 @@ const (
 	scrPrerun
 	scrMain
 	scrProfile
+	scrSearch
 	scrQuitting
 )
 
@@ -79,10 +81,12 @@ type Model struct {
 	picker  *pickerModel
 	prerun  *prerunModel
 	profile *profileModel
-	main    *mainModel
-	spin    spinner.Model
-	loading string
-	banner  banner
+	// searchRes is the current Spotify search (nil when not searching).
+	searchRes *searchModel
+	main      *mainModel
+	spin      spinner.Model
+	loading   string
+	banner    banner
 
 	runner    *pipeline.Runner
 	runCancel context.CancelFunc
@@ -130,7 +134,7 @@ func (m *Model) Init() tea.Cmd {
 	case scrSetup:
 		cmds = append(cmds, m.setup.init())
 	case scrLoading:
-		cmds = append(cmds, m.resolve(m.opts.URL))
+		cmds = append(cmds, m.submitInput(m.opts.URL))
 	case scrPicker:
 		cmds = append(cmds, m.picker.input.Focus(), m.loadRuns())
 	}
@@ -251,13 +255,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.quit()
 		}
 	case resolvedMsg:
+		if msg.err == nil && len(msg.coll.Tracks) == 0 {
+			msg.err = fmt.Errorf("%q has no playable tracks (%d skipped)", msg.coll.Name, len(msg.coll.Skipped))
+		}
 		if msg.err != nil {
 			m.fail(msg.err)
-			m.screen = scrPicker
-			return m, tea.Batch(m.picker.input.Focus(), m.loadRuns())
-		}
-		if len(msg.coll.Tracks) == 0 {
-			m.fail(fmt.Errorf("%q has no playable tracks (%d skipped)", msg.coll.Name, len(msg.coll.Skipped)))
+			if m.searchRes != nil {
+				m.screen = scrSearch
+				return m, nil
+			}
 			m.screen = scrPicker
 			return m, tea.Batch(m.picker.input.Focus(), m.loadRuns())
 		}
@@ -270,6 +276,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.picker.setRuns(msg.runs)
 		return m, nil
+	case searchedMsg:
+		return m.handleSearched(msg)
 	case runnerStartedMsg:
 		if msg.err != nil {
 			m.fail(msg.err)
@@ -311,6 +319,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updatePrerun(msg)
 	case scrProfile:
 		return m.updateProfile(msg)
+	case scrSearch:
+		return m.updateSearch(msg)
 	case scrMain:
 		return m.updateMain(msg)
 	case scrLoading, scrQuitting:
@@ -358,7 +368,7 @@ func (m *Model) leaveSetup(saved bool) (tea.Model, tea.Cmd) {
 			m.screen = scrLoading
 			url := m.opts.URL
 			m.opts.URL = ""
-			return m, m.resolve(url)
+			return m, m.submitInput(url)
 		}
 		return m, tea.Batch(m.picker.input.Focus(), m.loadRuns())
 	}
@@ -384,6 +394,8 @@ func (m *Model) View() string {
 		body, help = m.prerun.view(w, h-2)
 	case scrProfile:
 		body, help = m.profile.view(w, h-2)
+	case scrSearch:
+		body, help = m.searchRes.view(w, h-2)
 	case scrMain:
 		body, help = m.main.view(m.snap, w, h-2)
 	case scrLoading, scrQuitting:

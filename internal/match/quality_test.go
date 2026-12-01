@@ -61,6 +61,8 @@ func TestQualityOrderPerPreset(t *testing.T) {
 			[]string{"flac16", "mp3-128", "aac-256"}},
 		{"any-best", []string{"flac16", "flac?", "flac24", "mp3-320", "ogg-320", "aac-256", "mp3-256", "mp3-v0", "mp3-192", "opus-160", "mp3-128"},
 			nil},
+		{"balanced", []string{"mp3-v0", "mp3-320", "aac-256", "opus-160", "ogg-320", "flac16", "flac?", "flac24", "mp3-256", "mp3-192", "mp3-128"},
+			nil},
 	}
 	m := NewMatcher(DefaultConfig())
 	for _, c := range cases {

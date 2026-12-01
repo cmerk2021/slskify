@@ -449,7 +449,7 @@ func SaveOrganize(path string, o OrganizeConfig) error {
 	})
 }
 
-var builtinQualityPresets = []string{"lossless-first", "lossless-only", "mp3-best", "any-best"}
+var builtinQualityPresets = []string{"lossless-first", "lossless-only", "mp3-best", "any-best", "balanced"}
 
 // IsBuiltinQualityPreset reports whether name is one of the built-in presets.
 func IsBuiltinQualityPreset(name string) bool {

@@ -224,6 +224,25 @@ func DefaultQualityPresets() map[string]QualityPolicy {
 				{Name: "mp3 ≥ floor", Formats: []string{"mp3"}},
 			},
 		},
+		"balanced": {
+			Description:       "Best size/quality balance: transparent lossy (MP3 V0 > 320 > AAC 256 > Opus 128 > Vorbis 192) > lossless > other lossy (≥128)",
+			AllowedExtensions: append(append([]string{}, losslessFormats...), "mp3", "m4a", "aac", "ogg", "opus"),
+			MinBitrate:        128, PreferBitDepth: 16, PreferSampleRate: 44100,
+			Tiers: []Tier{
+				// Transparent lossy: indistinguishable from lossless for nearly
+				// all listeners at a fraction of the size. V0 is smaller than
+				// 320 CBR at equivalent perceived quality, so it ranks first.
+				{Name: "mp3 v0", Formats: []string{"mp3"}, MinBitrate: 220, Mode: "vbr"},
+				{Name: "mp3 320", Formats: []string{"mp3"}, MinBitrate: 320},
+				{Name: "aac 256", Formats: []string{"aac"}, MinBitrate: 256},
+				{Name: "opus 128", Formats: []string{"opus"}, MinBitrate: 128},
+				{Name: "ogg 192", Formats: []string{"ogg"}, MinBitrate: 192},
+				// Then lossless (bigger, no audible gain), then whatever lossy
+				// is left above the floor.
+				lossless,
+				{Name: "lossy", Lossless: bptr(false)},
+			},
+		},
 		"any-best": {
 			Description:       "Any format: lossless > lossy, then by bitrate (≥128)",
 			AllowedExtensions: append(append([]string{}, losslessFormats...), "mp3", "m4a", "aac", "ogg", "opus"),
