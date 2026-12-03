@@ -139,6 +139,14 @@ func (m *Model) updateDetail(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refresh()
 	case "s":
 		return m.reviewAction(func() error { return m.runner.Skip(d.id) }, "skipped")
+	case "K":
+		if t.ExistingPath != "" {
+			return m.reviewAction(func() error { return m.runner.KeepExisting(d.id) }, "kept the library copy")
+		}
+	case "u":
+		if t.ExistingPath != "" {
+			return m.reviewAction(func() error { return m.runner.Upgrade(d.id) }, "searching for a better copy")
+		}
 	case "e":
 		q := t.Query
 		if q == "" && len(t.Queries) > 0 {
@@ -250,6 +258,9 @@ func (mm *mainModel) detailView(s pipeline.Snapshot, w, h int) (string, string) 
 		q = "Custom query: " + stInfo.Render(t.Query)
 	}
 	lines = append(lines, q)
+	if t.ExistingPath != "" {
+		lines = append(lines, "In library: "+stInfo.Render(truncLeft(t.ExistingPath, w-13)))
+	}
 	if t.ChosenPath != "" {
 		dl := "Chosen: " + t.ChosenUser + " · " + truncLeft(t.ChosenPath, w-20-len(t.ChosenUser))
 		lines = append(lines, dl)
@@ -319,7 +330,11 @@ func (mm *mainModel) detailView(s pipeline.Snapshot, w, h int) (string, string) 
 	hdr += pad("notes", noteW) + " " + "file"
 	lines = append(lines, stDim.Render(hdr))
 	if len(rows) == 0 {
-		lines = append(lines, stDim.Render("  no candidates — press e to edit the query and re-search"))
+		if t.ExistingPath != "" && reviewableState(t.State) {
+			lines = append(lines, stDim.Render("  not searched — press K to keep the library copy or u to search for a better one"))
+		} else {
+			lines = append(lines, stDim.Render("  no candidates — press e to edit the query and re-search"))
+		}
 	}
 	var start, end int
 	d.offset, start, end = window(d.cursor, d.offset, len(rows), tableH-1)
@@ -356,12 +371,33 @@ func (mm *mainModel) detailView(s pipeline.Snapshot, w, h int) (string, string) 
 	var help string
 	if d.editing {
 		help = helpLine("enter", "re-search", "esc", "cancel")
-	} else if d.review {
-		help = helpLine("1-9/enter", "pick", "s", "skip", "e", "edit query", "n/N", "next/prev", "↑↓", "select", "o", "sort", "x", "rejected", "p", "pause", "esc", "exit review")
 	} else {
-		help = helpLine("1-9/enter", "pick", "s", "skip", "e", "edit query", "↑↓", "select", "o", "sort", "x", "rejected", "p", "pause", "esc", "back")
+		var keys []string
+		if t.ExistingPath != "" && reviewableState(t.State) {
+			keys = append(keys, "K", "keep library copy", "u", "upgrade")
+		}
+		keys = append(keys, "1-9/enter", "pick", "s", "skip", "e", "edit query")
+		if d.review {
+			keys = append(keys, "n/N", "next/prev")
+		}
+		keys = append(keys, "↑↓", "select", "o", "sort", "x", "rejected", "p", "pause")
+		if d.review {
+			keys = append(keys, "esc", "exit review")
+		} else {
+			keys = append(keys, "esc", "back")
+		}
+		help = helpLine(keys...)
 	}
 	return body, help
+}
+
+// reviewableState mirrors the states review actions accept.
+func reviewableState(s store.State) bool {
+	switch s {
+	case store.StateNeedsReview, store.StateNotFound, store.StateFailed, store.StateSkipped:
+		return true
+	}
+	return false
 }
 
 func pausedTag(p bool) string {

@@ -3,6 +3,7 @@ package pipeline
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"github.com/cmerk2021/slskify/internal/match"
@@ -14,6 +15,7 @@ import (
 // markFailed records a download failure and re-ranks the track's
 // candidates so the failed one drops out of the auto group.
 func (r *Runner) markFailed(ts *trackState, user, path, reason string) {
+	tier, _, upgrading := r.existingTier(ts)
 	r.mu.Lock()
 	key := match.File{Username: user, Path: path}.Key()
 	ts.failed[key] = reason
@@ -22,6 +24,9 @@ func (r *Runner) markFailed(ts *trackState, user, path, reason string) {
 		files = append(files, c.File)
 	}
 	d := r.opts.Matcher.EvaluateWithFolders(TargetOf(ts.Track.Track), files, r.opts.Policy, ts.failed, ts.folders)
+	if upgrading {
+		d.AutoCount = limitToUpgrades(d.Candidates, tier)
+	}
 	ts.cands = d.Candidates
 	ts.AutoCount, ts.Passed = d.AutoCount, d.Passed
 	ts.TransferID, ts.TransferUser, ts.TransferPath = "", "", ""
@@ -185,11 +190,25 @@ func (r *Runner) finishDownload(ctx context.Context, ts *trackState, cand *match
 		r.addError(fmt.Sprintf("%s – %s: %s", track.PrimaryArtist(), track.Title, w))
 	}
 	reason := "saved to " + res.Path
+	r.mu.Lock()
+	old := ts.ExistingPath
+	r.mu.Unlock()
+	if old != "" && r.opts.Library != nil && old != res.Path {
+		// An upgrade: the better file replaces the library copy.
+		if p, err := r.opts.Library.ReplaceExisting(old, res.Path); err != nil {
+			r.addError(fmt.Sprintf("%s – %s: replacing %s: %v", track.PrimaryArtist(), track.Title, old, err))
+			reason += "; old copy kept: " + err.Error()
+		} else {
+			res.Path = p
+			reason = "saved to " + p + " (replaced " + filepath.Base(old) + ")"
+		}
+	}
 	if len(res.Warnings) > 0 {
 		reason += " (" + res.Warnings[0] + ")"
 	}
 	r.mu.Lock()
 	ts.OutputPath = res.Path
+	ts.ExistingPath, ts.existing = "", nil
 	r.mu.Unlock()
 	r.setState(ts, store.StateDone, reason)
 	r.writePlaylist()

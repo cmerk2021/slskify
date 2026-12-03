@@ -21,16 +21,18 @@ import (
 type State = store.State
 
 // transitions is the per-track state machine. Side exits: needs_review,
-// not_found, failed, skipped.
+// not_found, failed, skipped. Pending → done/needs_review is the library
+// check (the track is already in the music library); review → done keeps
+// that library copy.
 var transitions = map[State][]State{
-	store.StatePending:     {store.StateSearching, store.StateSkipped},
+	store.StatePending:     {store.StateSearching, store.StateSkipped, store.StateDone, store.StateNeedsReview},
 	store.StateSearching:   {store.StateRanked, store.StateNeedsReview, store.StateNotFound, store.StateFailed, store.StatePending, store.StateSkipped},
 	store.StateRanked:      {store.StateDownloading, store.StateNeedsReview, store.StatePending, store.StateSkipped},
 	store.StateDownloading: {store.StateDownloading, store.StateDone, store.StateNeedsReview, store.StateFailed, store.StateRanked},
-	store.StateNeedsReview: {store.StateNeedsReview, store.StateRanked, store.StatePending, store.StateSkipped},
-	store.StateNotFound:    {store.StateNeedsReview, store.StateRanked, store.StatePending, store.StateSkipped},
-	store.StateFailed:      {store.StateRanked, store.StatePending, store.StateSkipped},
-	store.StateSkipped:     {store.StateRanked, store.StatePending},
+	store.StateNeedsReview: {store.StateNeedsReview, store.StateRanked, store.StatePending, store.StateSkipped, store.StateDone},
+	store.StateNotFound:    {store.StateNeedsReview, store.StateRanked, store.StatePending, store.StateSkipped, store.StateDone},
+	store.StateFailed:      {store.StateRanked, store.StatePending, store.StateSkipped, store.StateDone},
+	store.StateSkipped:     {store.StateRanked, store.StatePending, store.StateDone},
 	store.StateDone:        {},
 }
 
@@ -73,6 +75,10 @@ type Options struct {
 	// newly organized file to write ReplayGain tags (see
 	// organize.ReplayGain). Only that file is scanned.
 	ReplayGain func(ctx context.Context, path string) error
+	// Library, when set, is checked for each pending track before it is
+	// searched (see Runner.checkLibrary). Set it only for library output:
+	// it must find files where Organizer puts them.
+	Library Library
 }
 
 // Organizer post-processes a finished download. remotePath is the path the
@@ -100,6 +106,10 @@ type trackState struct {
 	seed       []match.File
 	folders    map[string]int
 	albumQuery string
+	// existing caches the quality of the track's library copy
+	// (ExistingPath); libraryChecked: the library was searched for it.
+	existing       *existingQuality
+	libraryChecked bool
 }
 
 // TrackView is an immutable snapshot of one track for frontends.
@@ -345,6 +355,9 @@ func findTransfer(ts []slskd.Transfer, id, user, path string) *slskd.Transfer {
 func (r *Runner) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	// Before any search starts, so tracks already in the library are never
+	// searched for or grouped into album searches.
+	r.checkLibrary(ctx)
 	r.wg.Add(3)
 	go func() { defer r.wg.Done(); r.poller.run(ctx) }()
 	go func() { defer r.wg.Done(); r.dispatch(ctx, r.searchQ, r.opts.Speed.ConcurrentSearches, r.searchTrack) }()
@@ -666,6 +679,14 @@ func SearchOptionsFor(sp config.SpeedPreset) slskd.SearchOptions {
 // applyDecision stores the candidates and routes the track. Re-searches
 // requested from review always return to review so the user decides.
 func (r *Runner) applyDecision(ts *trackState, d match.Decision, queries []string, manual bool) {
+	if tier, label, ok := r.existingTier(ts); ok {
+		// Upgrading a library copy: only better files are worth a download.
+		d.AutoCount = limitToUpgrades(d.Candidates, tier)
+		if d.Outcome == match.OutcomeAuto && d.AutoCount == 0 {
+			d.Outcome = match.OutcomeReview
+			d.Reason = "no confident match better than the library copy (" + label + "); keep it or pick one"
+		}
+	}
 	r.mu.Lock()
 	ts.cands = d.Candidates
 	ts.queries = queries

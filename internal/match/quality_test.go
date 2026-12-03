@@ -166,3 +166,32 @@ func TestHardFilters(t *testing.T) {
 		}
 	}
 }
+
+func TestCanUpgrade(t *testing.T) {
+	ps := DefaultQualityPresets()
+	mp3 := func(kbps int, vbr bool) QualityInfo { return Classify(File{Path: "a.mp3", BitRate: kbps, VBR: vbr}) }
+	flac := Classify(File{Path: "a.flac", BitDepth: 16, SampleRate: 44100})
+	aac := Classify(File{Path: "a.m4a", BitRate: 256})
+	cases := []struct {
+		preset string
+		q      QualityInfo
+		want   bool
+	}{
+		{"lossless-first", flac, false},
+		{"lossless-first", mp3(320, false), true},
+		{"lossless-only", mp3(320, false), true},
+		{"mp3-best", mp3(320, false), false},
+		{"mp3-best", mp3(192, false), true},
+		{"mp3-best", flac, false}, // not allowed, but not worse
+		{"balanced", flac, false},
+		{"balanced", mp3(245, true), false},
+		{"balanced", mp3(192, false), true},
+		{"balanced", aac, false},
+		{"any-best", mp3(320, false), true},
+	}
+	for _, c := range cases {
+		if got := ps[c.preset].CanUpgrade(c.q); got != c.want {
+			t.Errorf("%s / %s: got %v, want %v", c.preset, c.q.Label, got, c.want)
+		}
+	}
+}

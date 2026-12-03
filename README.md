@@ -135,7 +135,7 @@ on, the output mode and playlist file) → main view.
 | pre-run | `tab` switch section, `↑↓` choose, `space` toggle the playlist file, `enter` start, `n` new / `e` edit / `c` copy / `d` delete (twice) quality profile, `esc` back |
 | quality profile editor | `tab` next field, in the rank list: `a` add, `enter` edit, `d` delete, `shift+↑↓` or `[` `]` move, `1`–`9` quick-add a common rule; `ctrl+s` save, `esc` cancel |
 | main | `←→`/`tab` tabs, `↑↓ pgup pgdn g G`, `enter` detail, `r` review, `s` skip, `p` pause/resume, `ctrl+s` setup, `q` quit |
-| detail / review | `1`–`9` pick that rank, `enter` pick highlighted row, `s` skip, `e` edit query and re-search, `n`/`N` next/prev (review), `o` cycle sort, `x` show rejected, `p` pause, `esc` back |
+| detail / review | `1`–`9` pick that rank, `enter` pick highlighted row, `s` skip, `e` edit query and re-search, `K` keep the library copy / `u` upgrade it (tracks already in the library), `n`/`N` next/prev (review), `o` cycle sort, `x` show rejected, `p` pause, `esc` back |
 
 The tabs are:
 - **All**
@@ -372,12 +372,40 @@ slskd), nothing changes: slskify only uses the two web APIs.
 
 With organizing on, the pre-run screen has an **Output** choice per run:
 
-- **library** (default): files go where your path template says.
+- **library** (default): files go where your path template says. Tracks
+  already in the library are not downloaded again (see below).
 - **playlist**: ignores the path template. Tags are still normalized from
   Spotify (step 2), but every file goes flat into one folder,
   `<playlist folders dir>/<playlist name>/<artist> - <title>.<ext>`, with no
   subfolders. The playlist folders dir is set in setup
   (`organize.playlist_dir`) and defaults to the music directory.
+
+### Tracks already in the library
+
+In library output mode, slskify checks each track against the music directory
+when a run starts (or resumes), before anything is searched. It looks in the
+folder your path template gives for the track (e.g. `Artist/Album/`). A file
+counts as the track if its name is the rendered file name, or the title with
+or without a leading track number (`Song.flac`, `03 Song.mp3`,
+`1-03 - Song.m4a`). Failing that, a file whose title tag matches also counts.
+Any audio format is accepted.
+
+- If that copy is already as good as the run's quality preset asks for, the
+  track is marked **done** ("already in library") without searching. So
+  downloading a whole album you already have one song from only fetches the
+  rest.
+- If the preset could get clearly better quality, the track goes to **needs
+  review**. Examples: lossless when the copy is MP3 320, or MP3 320 when the
+  copy is MP3 192. In review, press `K` to keep the copy (the track is done)
+  or `u` to search for an upgrade. An upgrade downloads only files ranked in
+  a better quality tier than the copy. A picked file replaces it: the old
+  file is deleted once the new one is organized. If nothing better turns up,
+  the track comes back to review, where you can still keep the copy.
+
+"Better" means higher quality, not just a higher rank in the preset. FLAC is
+never offered an "upgrade" to MP3 under `mp3-best` or `balanced`, and AAC 256
+isn't upgraded to MP3 320. Playlist output mode skips this check because its
+folders are self-contained copies.
 
 ### Playlist files (.m3u8)
 

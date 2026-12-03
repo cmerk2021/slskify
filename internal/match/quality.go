@@ -258,3 +258,57 @@ func DefaultQualityPresets() map[string]QualityPolicy {
 		},
 	}
 }
+
+// CanUpgrade reports whether the policy prefers, and could find, a file of
+// clearly higher quality than q: some tier ranked above q's tier asks for
+// lossless while q is lossy, or for a higher bitrate in q's format than q has. A
+// file the policy ranks lower for other reasons (e.g. FLAC under an
+// MP3-first preset) is not an upgrade candidate: a "better" tier there is
+// not higher quality.
+func (p QualityPolicy) CanUpgrade(q QualityInfo) bool {
+	tier, _ := p.TierOf(q)
+	if !p.Allows(File{Ext: q.Format}, q) {
+		tier = len(p.Tiers)
+	}
+	for _, t := range p.Tiers[:min(tier, len(p.Tiers))] {
+		if q.Lossless {
+			continue // nothing in a policy beats lossless on quality
+		}
+		if t.Lossless != nil && *t.Lossless {
+			return true
+		}
+		if t.Lossless == nil && len(t.Formats) == 0 && t.MinBitrate == 0 {
+			continue // "anything" tier: not an upgrade by itself
+		}
+		allLossless := len(t.Formats) > 0
+		for _, f := range t.Formats {
+			if !slicesContains(losslessFormats, strings.ToLower(f)) {
+				allLossless = false
+			}
+		}
+		if allLossless {
+			return true
+		}
+		sameFormat := len(t.Formats) == 0
+		for _, f := range t.Formats {
+			if strings.EqualFold(f, q.Format) {
+				sameFormat = true
+			}
+		}
+		// A higher bitrate only counts within the same format (AAC 256 is
+		// not worse than MP3 320 in any useful sense).
+		if sameFormat && t.MinBitrate > 0 && q.Bitrate > 0 && q.Bitrate < t.MinBitrate-bitrateSlack {
+			return true
+		}
+	}
+	return false
+}
+
+func slicesContains(s []string, v string) bool {
+	for _, x := range s {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}

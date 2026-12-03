@@ -109,6 +109,11 @@ func (a *App) NewRunner(ctx context.Context, run store.Run) (*pipeline.Runner, e
 			return nil, fmt.Errorf("organize: %w (fix it in setup or set organize.enabled = false)", err)
 		}
 		opts.Organizer = org
+		if run.Output == store.OutputLibrary {
+			// Skip (or offer to upgrade) tracks already in the library.
+			// Playlist folders are self-contained copies, so not there.
+			opts.Library = org
+		}
 		if run.PlaylistFile {
 			opts.PlaylistFile = organize.PlaylistFilePath(org.LibraryDir(), run.Name)
 		}

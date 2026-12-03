@@ -88,6 +88,10 @@ type Track struct {
 	// OutputPath is where the organized file was saved (empty when the
 	// file was not organized).
 	OutputPath string
+	// ExistingPath is a copy of the track found in the music library
+	// before searching. While set on an unfinished track, a download
+	// replaces that file (the user chose to upgrade it).
+	ExistingPath string
 	// ReviewSeq orders the review queue: assigned (monotonic) whenever the
 	// track enters needs_review/not_found, so arrivals append.
 	ReviewSeq int64
@@ -186,6 +190,8 @@ var migrations = []string{
 	ALTER TABLE tracks ADD COLUMN output_path TEXT NOT NULL DEFAULT '';`,
 	// 3: ReplayGain option
 	`ALTER TABLE runs ADD COLUMN replaygain INTEGER NOT NULL DEFAULT 0;`,
+	// 4: copy of a track already in the music library
+	`ALTER TABLE tracks ADD COLUMN existing_path TEXT NOT NULL DEFAULT '';`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {
@@ -348,14 +354,14 @@ func (s *Store) DeleteRun(ctx context.Context, id int64) error {
 	return err
 }
 
-const trackCols = `id,run_id,pos,meta_json,state,query,reason,chosen_user,chosen_path,attempts,transfer_id,transfer_user,transfer_path,output_path,review_seq,auto_count,passed,updated_at`
+const trackCols = `id,run_id,pos,meta_json,state,query,reason,chosen_user,chosen_path,attempts,transfer_id,transfer_user,transfer_path,output_path,existing_path,review_seq,auto_count,passed,updated_at`
 
 func scanTrack(sc scanner) (Track, error) {
 	var t Track
 	var meta string
 	var updated int64
 	err := sc.Scan(&t.ID, &t.RunID, &t.Pos, &meta, &t.State, &t.Query, &t.Reason, &t.ChosenUser, &t.ChosenPath,
-		&t.Attempts, &t.TransferID, &t.TransferUser, &t.TransferPath, &t.OutputPath, &t.ReviewSeq, &t.AutoCount, &t.Passed, &updated)
+		&t.Attempts, &t.TransferID, &t.TransferUser, &t.TransferPath, &t.OutputPath, &t.ExistingPath, &t.ReviewSeq, &t.AutoCount, &t.Passed, &updated)
 	if err != nil {
 		return t, err
 	}
@@ -387,8 +393,8 @@ func (s *Store) Tracks(ctx context.Context, runID int64) ([]Track, error) {
 // UpdateTrack persists a track's mutable fields.
 func (s *Store) UpdateTrack(ctx context.Context, t Track) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE tracks SET state=?,query=?,reason=?,chosen_user=?,chosen_path=?,attempts=?,
-		transfer_id=?,transfer_user=?,transfer_path=?,output_path=?,review_seq=?,auto_count=?,passed=?,updated_at=? WHERE id=?`,
-		t.State, t.Query, t.Reason, t.ChosenUser, t.ChosenPath, t.Attempts, t.TransferID, t.TransferUser, t.TransferPath, t.OutputPath,
+		transfer_id=?,transfer_user=?,transfer_path=?,output_path=?,existing_path=?,review_seq=?,auto_count=?,passed=?,updated_at=? WHERE id=?`,
+		t.State, t.Query, t.Reason, t.ChosenUser, t.ChosenPath, t.Attempts, t.TransferID, t.TransferUser, t.TransferPath, t.OutputPath, t.ExistingPath,
 		t.ReviewSeq, t.AutoCount, t.Passed, time.Now().Unix(), t.ID)
 	return err
 }

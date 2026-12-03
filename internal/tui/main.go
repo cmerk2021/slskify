@@ -351,6 +351,9 @@ func rowStatus(t pipeline.TrackView, w int) string {
 		if t.ChosenPath != "" {
 			return label + " " + stDim.Render(baseName(t.ChosenPath))
 		}
+		if t.OutputPath != "" {
+			return label + " " + stDim.Render("in library: "+baseName(t.OutputPath))
+		}
 	}
 	return label
 }
